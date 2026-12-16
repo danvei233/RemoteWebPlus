@@ -20,8 +20,14 @@ const position = computed(() => 4 + ratio.value * travel.value)
 const observer = new ResizeObserver(() => {
   if (bar.value?.offsetWidth) barWidth.value = bar.value.offsetWidth
 })
-onMounted(() => observer.observe(bar.value!))
-onUnmounted(() => observer.disconnect())
+onMounted(() => {
+  observer.observe(bar.value!)
+  window.addEventListener('blur', reset)
+})
+onUnmounted(() => {
+  observer.disconnect()
+  window.removeEventListener('blur', reset)
+})
 
 let active: number | undefined
 let startX = 0,
@@ -29,22 +35,61 @@ let startX = 0,
   initial = 0.5
 let axis: 'x' | 'y' | undefined
 let grip = false
-function begin(e: PointerEvent) {
-  if (active !== undefined || e.button !== 0) return
+type Contact = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>
+let fallbackId: number | undefined
+function onTouch(e: TouchEvent) {
+  if (e.type === 'touchcancel') {
+    if (fallbackId !== undefined) reset()
+    return
+  }
+  if (e.type === 'touchstart' && active === undefined) {
+    fallbackId = e.changedTouches[0]?.identifier
+    if (fallbackId === undefined) return
+    const touch = e.changedTouches[0]
+    start(
+      { pointerId: fallbackId, clientX: touch.clientX, clientY: touch.clientY },
+      e.target,
+    )
+    return
+  }
+  if (fallbackId === undefined) return
+  const t = Array.from(e.changedTouches).find(
+    (t) => t.identifier === fallbackId,
+  )
+  if (!t) return
+  const point = {
+    pointerId: fallbackId,
+    clientX: t.clientX,
+    clientY: t.clientY,
+  }
+  if (e.type === 'touchmove') drag(point)
+  if (e.type === 'touchend') {
+    end(point)
+    fallbackId = undefined
+  }
+}
+function start(e: Contact, target: EventTarget | null) {
   active = e.pointerId
   startX = e.clientX
   startY = e.clientY
   initial = ratio.value
   axis = undefined
-  const el = e.target as HTMLElement
-  grip = el.classList.contains('grip')
+  grip = target instanceof Element && !!target.closest('.grip')
+}
+function begin(e: PointerEvent) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  if (active !== undefined && !e.isPrimary) return
+  reset()
+  start(e, e.target)
+  const target = e.target as Element
+  const el = target.closest('button') ?? (e.currentTarget as HTMLElement)
   try {
     el.setPointerCapture(e.pointerId)
   } catch {
     // Some embedded browsers only provide implicit capture.
   }
 }
-function drag(e: PointerEvent) {
+function drag(e: Contact) {
   if (active !== e.pointerId) return
   const dx = e.clientX - startX
   const dy = e.clientY - startY
@@ -55,23 +100,33 @@ function drag(e: PointerEvent) {
     ratio.value = barFraction(initial, dx, travel.value)
   }
 }
-function cancel(e: PointerEvent) {
-  if (active !== e.pointerId) return
+function reset() {
+  fallbackId = undefined
+  axis = undefined
+  grip = false
   active = undefined
   grabbed.value = false
 }
-function end(e: PointerEvent) {
+function cancel(e: PointerEvent) {
+  if (active === e.pointerId) reset()
+}
+function end(e: Contact) {
   if (active !== e.pointerId) return
   drag(e)
-  cancel(e)
+  active = undefined
+  grabbed.value = false
   const dy = e.clientY - startY
   if (axis === 'y') {
     if (dy <= -11) folded.value = true
     if (dy >= 11) folded.value = false
-  } else if (!axis && grip) emit('switcher')
+  }
 }
+// Let the button's native click open the switcher. Changing the view on
+// pointerup can send the following touch-generated click to a different page.
 function blockSwipeClick(e: MouseEvent) {
-  if (axis && e.detail) {
+  const swiped = axis !== undefined
+  reset()
+  if (swiped && e.detail) {
     e.preventDefault()
     e.stopPropagation()
   }
@@ -91,7 +146,11 @@ function nudge(direction: number) {
     :class="{ grabbed, folded }"
     :style="{ transform: 'translate3d(' + position + 'px,0,0)' }"
     data-fullscreen-reveal
-    @pointerdown.prevent="begin"
+    @touchstart="onTouch"
+    @touchmove="onTouch"
+    @touchend="onTouch"
+    @touchcancel="onTouch"
+    @pointerdown="begin"
     @pointermove="drag"
     @pointerup="end"
     @pointercancel="cancel"
@@ -117,10 +176,11 @@ function nudge(direction: number) {
     </button>
     <button
       class="tool grip"
+      data-fullscreen-reveal
       :inert="folded"
       aria-label="Windows · 会话切换"
       title="轻点切换会话，左右拖动移位，上滑收起"
-      @click.stop.prevent="$event.detail === 0 && emit('switcher')"
+      @click.stop="emit('switcher')"
       @keydown.left.prevent.stop="nudge(-1)"
       @keydown.right.prevent.stop="nudge(1)"
     >
@@ -155,8 +215,7 @@ function nudge(direction: number) {
   left: 0;
   z-index: 4;
   display: flex;
-  gap: 9px;
-  padding: 0 7.5px;
+  padding: 0 3px;
   color: #242424;
   touch-action: none;
   user-select: none;
@@ -186,27 +245,27 @@ button {
   touch-action: none;
 }
 .tool {
-  width: 34px;
+  width: 43px;
   height: 37px;
   position: relative;
   transition:
     opacity 115ms 50ms,
     transform 165ms cubic-bezier(0.22, 0.76, 0.2, 1);
 }
-/* Fill each complete third, including padding, without taking the gap's taps. */
+/* Keep the entire highlighted area of the center button interactive. */
 .tool::before {
   content: '';
   pointer-events: none;
   position: absolute;
-  inset: 0 -4.5px;
+  inset: 0;
   transition: background-color 100ms;
 }
 .tool:first-child::before {
-  left: -7.5px;
+  left: -3px;
   border-radius: var(--radius) 0 0 var(--radius);
 }
 .tool:nth-child(3)::before {
-  right: -7.5px;
+  right: -3px;
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 .grip {
@@ -282,7 +341,7 @@ button :deep(svg) {
     --radius: 14px;
   }
   .tool {
-    width: 45px;
+    width: 54px;
     height: 46px;
   }
   .tool :deep(svg) {

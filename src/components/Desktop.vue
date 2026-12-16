@@ -690,6 +690,9 @@ function scrollThumb(
 }
 
 function reset() {
+  // Two clicks separated by a session or mode change are unrelated.
+  lastName = ''
+  lastTap = 0
   selectionEnd(true)
   downEl = undefined
   ghost.value = undefined

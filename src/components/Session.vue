@@ -154,7 +154,7 @@ function publishDisplay() {
     dynamic: props.device.dynamic,
   })
 }
-function point(e: PointerEvent | WheelEvent) {
+function point(e: Pick<MouseEvent, 'clientX' | 'clientY'>) {
   const r = surface.value!.getBoundingClientRect()
   return { x: e.clientX - r.left, y: e.clientY - r.top }
 }
@@ -356,7 +356,58 @@ function capture(e: PointerEvent) {
     /* implicit touch capture remains available */
   }
 }
-function down(e: PointerEvent) {
+type Contact = Pick<
+  PointerEvent,
+  | 'clientX'
+  | 'clientY'
+  | 'pointerId'
+  | 'pointerType'
+  | 'timeStamp'
+  | 'button'
+  | 'ctrlKey'
+  | 'shiftKey'
+  | 'altKey'
+  | 'metaKey'
+>
+
+// Some embedded browsers deliver only TouchEvents. The first pointerdown
+// normally precedes touchstart. Choose one input stream for the entire gesture.
+let touchOnly = false
+function onTouch(e: TouchEvent) {
+  if (e.type === 'touchstart' && !fingers.size) touchOnly = true
+  if (!touchOnly) return
+  if (e.type === 'touchcancel') return cancel()
+  for (const t of Array.from(e.changedTouches)) {
+    const contact: Contact = {
+      clientX: t.clientX,
+      clientY: t.clientY,
+      pointerId: t.identifier,
+      pointerType: 'touch',
+      timeStamp: e.timeStamp,
+      button: 0,
+      ctrlKey: e.ctrlKey,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      metaKey: e.metaKey,
+    }
+    if (e.type === 'touchstart') down(contact)
+    else if (e.type === 'touchmove') move(contact)
+    else up(contact)
+  }
+  if (!e.targetTouches.length) touchOnly = false
+}
+function onPointer(e: PointerEvent) {
+  if (touchOnly) return
+  if (e.type === 'pointerdown') {
+    // A fresh primary contact cannot be the second finger of an old gesture.
+    if (e.isPrimary && fingers.size) cancel()
+    down(e)
+    if (fingers.has(e.pointerId)) capture(e)
+  } else if (e.type === 'pointermove') move(e)
+  else if (e.type === 'pointerup') up(e)
+  else if (fingers.has(e.pointerId)) cancel()
+}
+function down(e: Contact) {
   if (fingers.size >= 2 || fingers.has(e.pointerId)) return
   flush()
   stopInertia()
@@ -374,7 +425,6 @@ function down(e: PointerEvent) {
     )
       return
   }
-  capture(e)
   fingers.set(e.pointerId, p)
   if (fingers.size === 2) {
     if (dragging) {
@@ -437,7 +487,7 @@ function down(e: PointerEvent) {
     single = 'drag'
 }
 
-function move(e: PointerEvent) {
+function move(e: Contact) {
   if (
     !fingers.has(e.pointerId) &&
     !(e.pointerType === 'mouse' && !fingers.size)
@@ -531,7 +581,7 @@ function relative(delta: Point) {
   )
   ensureVisible()
 }
-function up(e: PointerEvent) {
+function up(e: Contact) {
   if (!fingers.has(e.pointerId)) return
   if (!multi || fingers.size === 2) pending.set(e.pointerId, point(e))
   flush(true)
@@ -557,10 +607,8 @@ function up(e: PointerEvent) {
   }
   physicalMods = []
 }
-function lost(e: PointerEvent) {
-  if (fingers.has(e.pointerId)) cancel()
-}
 function cancel() {
+  touchOnly = false
   hideTouch()
   stopInertia()
   if (frame) cancelAnimationFrame(frame)
@@ -878,13 +926,15 @@ onUnmounted(() => {
       <div
         class="gesture-plane"
         aria-hidden="true"
-        @pointerdown.stop.prevent="down"
-        @pointermove.stop.prevent="move"
-        @pointerup.stop.prevent="up"
-        @lostpointercapture="lost"
-        @pointercancel.stop="lost"
-        @touchstart.stop.prevent
-        @touchmove.stop.prevent
+        @pointerdown.stop.prevent="onPointer"
+        @pointermove.stop.prevent="onPointer"
+        @pointerup.stop.prevent="onPointer"
+        @lostpointercapture="onPointer"
+        @pointercancel.stop="onPointer"
+        @touchstart.stop.prevent="onTouch"
+        @touchmove.stop.prevent="onTouch"
+        @touchend.stop.prevent="onTouch"
+        @touchcancel.stop="onTouch"
         @wheel.stop.prevent="scroll"
         @dragstart.prevent
       />
