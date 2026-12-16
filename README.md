@@ -2,7 +2,14 @@
 
 一套面向手机、平板和电脑的远程桌面与 SSH 终端交互界面，使用 Vue 3、TypeScript 和 xterm.js 构建。可以直接在浏览器里试用，也可以把手势识别、输入法适配和会话管理接到自己的远程服务。
 
-**[在线演示](https://winremote-native-ime.knobbymarigold128.chatgpt.site/)** · [设备列表](https://winremote-native-ime.knobbymarigold128.chatgpt.site/?view=devices) · [SSH 终端](https://winremote-native-ime.knobbymarigold128.chatgpt.site/?view=ssh) · [使用与集成指南](docs/guide.md)
+**[GitHub Pages 演示](https://danvei233.github.io/RemoteWebPlus/)**　·　**[备用演示（ChatGPT Sites）](https://winremote-native-ime.knobbymarigold128.chatgpt.site/)**　·　[使用与集成指南](docs/guide.md)
+
+两个站点都使用虚构数据，打开即可体验。若一个站点加载缓慢，可以切换到另一个。设备设置保存在各自站点的浏览器存储中，互不共享。
+
+| 直接进入 | GitHub Pages | ChatGPT Sites |
+| --- | --- | --- |
+| 管理连接 | [设备列表](https://danvei233.github.io/RemoteWebPlus/?view=devices) | [设备列表](https://winremote-native-ime.knobbymarigold128.chatgpt.site/?view=devices) |
+| 体验终端 | [SSH 演示](https://danvei233.github.io/RemoteWebPlus/?view=ssh) | [SSH 演示](https://winremote-native-ime.knobbymarigold128.chatgpt.site/?view=ssh) |
 
 ![手机界面，从左至右为设备管理、Windows 文件列表及功能键、SSH 终端及扩展按键](docs/images/preview.jpg)
 
@@ -45,7 +52,11 @@ npm run dev
 | `npm run build` | 执行类型检查并构建静态站点到 `dist/`。 |
 | `npm run ssh:local` | 在构建完成且配置 SSH 环境变量后启动本机网关。 |
 
-只发布演示时，将 `dist/` 部署到静态站点即可。要连接自己的 SSH 主机，请阅读[本机 SSH 网关配置](docs/guide.md#本机-ssh-网关)。私钥保存在项目目录外，请勿提交真实连接配置、分享网关启动链接或把单用户网关暴露到公网。
+## 发布静态演示
+
+本仓库使用 [GitHub Actions](.github/workflows/pages.yml) 测试、构建并发布 `dist/`，仅修改文档时会跳过自动部署。要在自己的仓库使用，先在 **Settings → Pages → Source** 选择 **GitHub Actions**，再到 **Actions → Publish RemoteWebPlus demo** 手动运行一次。也可以将本地生成的 `dist/` 部署到其他静态站点。
+
+静态站点不运行 SSH 网关。要连接自己的 SSH 主机，请阅读[本机 SSH 网关配置](docs/guide.md#本机-ssh-网关)。私钥保存在项目目录外，请勿提交真实连接配置、分享网关启动链接或把单用户网关暴露到公网。
 
 ## 在自己的项目里使用
 
