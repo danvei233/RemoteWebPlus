@@ -125,6 +125,42 @@
               ) &&
               doc.querySelector('.rows').scrollLeft === 0,
           )
+          // A webview may forward touches without a matching PointerEvent.
+          const legacy = (phase, x, el = plane) => {
+            const touch = { identifier: 20, clientX: x, clientY: 300 }
+            el.dispatchEvent(
+              Object.assign(
+                new win.Event('touch' + phase, {
+                  bubbles: true,
+                  cancelable: true,
+                }),
+                {
+                  changedTouches: [touch],
+                  targetTouches: phase === 'end' ? [] : [touch],
+                },
+              ),
+            )
+          }
+          const beforeLegacy = pos()
+          legacy('start', 205)
+          legacy('move', 180)
+          legacy('end', 180)
+          await frame()
+          check(
+            'touch-only cursor movement',
+            Math.abs(pos().left - beforeLegacy.left + 25) < 1,
+          )
+          send('down', 1, 180, 300)
+          legacy('start', 180)
+          send('move', 1, 205, 300)
+          legacy('move', 205)
+          send('up', 1, 205, 300)
+          legacy('end', 205)
+          await frame()
+          check(
+            'mixed events apply movement once',
+            Math.abs(pos().left - beforeLegacy.left) < 1,
+          )
           const list = doc.querySelector('.rows')
           const first = list.firstElementChild
           const heading = doc.querySelector('.columns')
@@ -215,6 +251,25 @@
             )
           }
           const before = measure(bar).left
+          legacy('start', 180, grip)
+          legacy('move', 210, grip)
+          legacy('end', 210, grip)
+          await frame()
+          check(
+            'touch-only horizontal bar drag',
+            Math.abs(measure(bar).left - before - 30) < 1,
+          )
+          legacy('start', 210, grip)
+          legacy('end', 210, grip)
+          grip.dispatchEvent(
+            new win.MouseEvent('click', { bubbles: true, detail: 1 }),
+          )
+          await frame()
+          check(
+            'click without pointer events opens the switcher',
+            !!doc.querySelector('.overview'),
+          )
+          await click('.done')
           gripEvent('down', 180)
           gripEvent('move', 32)
           gripEvent('up', 32)
@@ -235,6 +290,14 @@
           await frame()
           gripEvent('down', 290)
           gripEvent('up', 290)
+          await frame()
+          check(
+            'pointerup keeps the original click target',
+            !doc.querySelector('.overview'),
+          )
+          grip.dispatchEvent(
+            new win.MouseEvent('click', { bubbles: true, detail: 1 }),
+          )
           await frame()
           check('Win tap opens switcher', !!doc.querySelector('.overview'))
           doc.querySelector('[aria-label="直接触控"]').click()
@@ -282,6 +345,10 @@
             await testTap(false)
             await setMarker(true)
             await testTap(true)
+            check(
+              'no double click across settings',
+              !doc.querySelector('.winDialog'),
+            )
             await new Promise((resolve) => setTimeout(resolve, 300))
             check('indicator fades', !doc.querySelector('.tap'))
           } finally {
@@ -309,6 +376,14 @@
           bar.querySelector('button').click()
           gripEvent('down', 290)
           gripEvent('up', 290)
+          await frame()
+          check(
+            'pointerup keeps the original click target',
+            !doc.querySelector('.overview'),
+          )
+          grip.dispatchEvent(
+            new win.MouseEvent('click', { bubbles: true, detail: 1 }),
+          )
           await frame()
           doc.querySelector('[aria-label="悬浮鼠标"]').click()
           await frame()
